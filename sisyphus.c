@@ -6,25 +6,33 @@
 #include <stdlib.h>
 #include <math.h>
 #define PI 3.14159265358979323846
-#define RAD 57.295779513
+#define RAD 57.29577951308232087680
 
 struct Point { float x; float y; };
 struct Ball { float x_p; float y_p; float x_v; float y_v; 
-float rad; float mass; float rest; float fric; float imp_dir; float imp_mag; float con_dir; float con_mag; bool collisions;};
+float rad; float mass; float rest; float fric; float imp_dir; float imp_mag; float con_dir; float con_mag; bool collisions; bool is_static};
 struct Joint { struct Ball *body1; struct Ball *body2; float dist; float stren; };
 
 void Force(struct Ball *obj, float dir, float mag, float dt) {
     float radians = ((float) dir * PI) / 180;
     //printf("%p \n", obj);
     fflush(stdout);
-    obj->x_v += ((cos(radians) * mag) / obj->mass) * dt;
-    obj->y_v += ((sin(radians) * mag) / obj->mass) * dt;
+    float dragX = 0.001;
+    float dragY = 0.001;
+    if (!obj->is_static) {
+        obj->x_v += (((cos(radians) * mag) / obj->mass)) * dt;
+        obj->y_v += (((sin(radians) * mag) / obj->mass)) * dt;
+        obj->x_v = obj->x_v * (1 - dragX);
+        obj->y_v = obj->y_v * (1 - dragY);
+    }
 }
 
 void Impulse(struct Ball *obj, float dir, float mag) {
     float radians = ((float) dir * PI) / 180;
-    obj->x_v += ((cos(radians) * mag) / obj->mass);
-    obj->y_v += ((sin(radians) * mag) / obj->mass);
+    if (!obj->is_static) {
+        obj->x_v += ((cos(radians) * mag) / obj->mass);
+        obj->y_v += ((sin(radians) * mag) / obj->mass);
+    }
 }
 
 float Distance(float x1, float y1, float x2, float y2) {
@@ -100,6 +108,7 @@ int main(void)
     bool edit_gravity_vect = false;
     
     bool collisions = false;
+    bool is_static = false;
     
     char string_joint_forces[32][32];
     bool edit_joint[32] = {false};
@@ -111,6 +120,7 @@ int main(void)
     GuiSetStyle(VALUEBOX, TEXT_PADDING, 4);
     GuiSetStyle(DEFAULT, TEXT_SIZE, 32);
     GuiSetStyle(CHECKBOX, TEXT_PADDING, 4);
+    GuiSetStyle(CHECKBOX, TEXT_ALIGNMENT, TEXT_ALIGN_LEFT);
 
         
     while (!WindowShouldClose())
@@ -156,57 +166,63 @@ int main(void)
                         }
                         
                         if (point_found) {
-                            float new_angle = ((atan2(-balls[i].y_p - -balls[b].y_p, balls[i].x_p - balls[b].x_p)) * RAD);
-                            float new_angle_other = ((atan2(-balls[b].y_p - -balls[i].y_p, balls[b].x_p - balls[i].x_p)) * RAD);
+                            float new_angle = ((atan2(-balls[i].y_p - -balls[b].y_p, balls[i].x_p - balls[b].x_p)));
+                            float new_angle_other = atan2(-balls[b].y_p - -balls[i].y_p, balls[b].x_p - balls[i].x_p);
                             
    
                             float current_vel = sqrt(pow(balls[i].x_v, 2) + pow(balls[i].y_v, 2));
                             float current_vel_other = sqrt(pow(balls[b].x_v, 2) + pow(balls[b].y_v, 2));
                             
-                            printf("%f %f\n\n", new_angle, new_angle_other);
-                            fflush(stdout);
-
-                            
-                            float radians = (new_angle * PI) / 180;
-                            float radians_other = (new_angle_other * PI) / 180;
+                            float radians = new_angle;
+                            float radians_other = new_angle_other;
                             
                             float pt_dist = balls[i].rad + balls[b].rad  - closest;
-                            balls[i].x_p += cos(radians) * pt_dist * 0.5;
-                            balls[i].y_p -= sin(radians) * pt_dist * 0.5;
-                            balls[b].x_p += cos(radians_other) * pt_dist * 0.5;
-                            balls[b].y_p -= sin(radians_other) * pt_dist * 0.5;
+                            
+                            if (!balls[i].is_static && !balls[b].is_static) {
+                                balls[i].x_p += cos(radians) * pt_dist * 0.5f;
+                                balls[i].y_p -= sin(radians) * pt_dist * 0.5f;
+                                balls[b].x_p += cos(radians_other) * pt_dist * 0.5f;
+                                balls[b].y_p -= sin(radians_other) * pt_dist * 0.5f;
+                            }
+                            if (!balls[i].is_static && balls[b].is_static) {
+                                balls[i].x_p += cos(radians) * pt_dist;
+                                balls[i].y_p -= sin(radians) * pt_dist;
+                            }
                            
 
-                            float normal_vect_x = cos(radians) * 1;
-                            float normal_vect_y = sin(radians) * 1;
-                            float normal_vect_x_other = cos(radians_other) * 1;
-                            float normal_vect_y_other = sin(radians_other) * 1;
+                            float normal_vect_x = cos(radians);
+                            float normal_vect_y = sin(radians);
+                            float normal_vect_x_other = cos(radians_other);
+                            float normal_vect_y_other = sin(radians_other);
 
                             float speed_along_normal = balls[i].x_v * normal_vect_x + balls[i].y_v * normal_vect_y;
                             float speed_along_normal_other = balls[b].x_v * normal_vect_x_other + balls[b].y_v * normal_vect_y_other;
-                            float speed_along_tang = current_vel - speed_along_normal;
 
-                            Force(balls + i, new_angle, -speed_along_normal, dt);
-                            Force(balls + b, new_angle_other, -speed_along_normal_other, dt);
+                            Impulse(balls + i, new_angle * RAD, -speed_along_normal);
+                            Impulse(balls + b, new_angle_other * RAD, -speed_along_normal_other);
                             
-                            Force(balls + i, new_angle, balls[i].con_mag, dt);
-                            Force(balls + b, new_angle_other, balls[b].con_mag, dt);
+                            //Force(balls + i, new_angle * RAD, -balls[i].con_mag, dt);
+                            //Force(balls + b, new_angle_other * RAD, -balls[b].con_mag, dt);
                             
-                            
-
-                            float new_force = truncf((-2 * speed_along_normal) * (balls[i].rest) * (balls[i].mass));
                             
                             balls[i].x_v = balls[i].x_v * (1 - balls[i].fric / 10);
                             balls[i].y_v = balls[i].y_v * (1 - balls[i].fric / 10);
                             
                             balls[b].x_v = balls[b].x_v * (1 - balls[b].fric / 10);
                             balls[b].y_v = balls[b].y_v * (1 - balls[b].fric / 10);
-                            //float new_force_other = truncf((-2 * speed_along_normal_other) * (balls[b].rest) * (balls[b].mass));
+                            
+                            float new_velocity = (current_vel * ((balls[i].mass - balls[b].mass) / (balls[i].mass + balls[b].mass))) + 
+                                (current_vel_other * (2 * balls[b].mass / (balls[i].mass + balls[b].mass)));
+                                
+                            float new_velocity_other = (current_vel_other * ((balls[b].mass - balls[i].mass) / (balls[i].mass + balls[b].mass))) + 
+                                (current_vel * (2 * balls[i].mass / (balls[i].mass + balls[b].mass)));
+                            
+                            float new_force = truncf((-2 * speed_along_normal) * (balls[i].rest) * (balls[b].mass));
+                            float new_force_other = truncf((-2 * speed_along_normal_other) * (balls[b].rest) * (balls[i].mass));
 
-                            //if (new_force > 100) {
-                                Impulse(balls + i, new_angle, new_force);
-                                //Impulse(balls + b, new_angle_other, new_force_other);
-                            //}
+                            Impulse(balls + i, new_angle * RAD, new_velocity);
+                            Impulse(balls + b, new_angle_other * RAD, new_velocity_other);
+                            //Impulse(balls + b, new_angle_other * RAD, new_force_other);
                         }
                     }
                 }
@@ -335,7 +351,7 @@ int main(void)
                 
             if (GuiValueBoxFloat((Rectangle){ 1190, 85, 200, 40 }, "Mass", string_mass, &menu_item->mass, edit_mass)) {
                 if (tool > -1) { temp_tool = tool; tool = -1; } 
-                edit_mass = !edit_mass; menu_item->mass = Clamp(menu_item->mass, 1.0f, 1000.0f);
+                edit_mass = !edit_mass; menu_item->mass = Clamp(menu_item->mass, 1.0f, 100000.0f);
                 //if (!edit_mass) { tool = temp_tool; } 
                 snprintf(string_mass, sizeof(string_mass), "%.2f", menu_item->mass); }
                 
@@ -379,21 +395,25 @@ int main(void)
                 tool = -1;
                 //snprintf(string_impulse_vect, sizeof(string_impulse_vect), "%.2f", impulse_vect);
             }
+            if (GuiCheckBox((Rectangle){ 1190, 485, 40, 40 }, "Static", &menu_item->is_static)) {
+                tool = -1;
+                //snprintf(string_impulse_vect, sizeof(string_impulse_vect), "%.2f", impulse_vect);
+            }
             
             for (int j = 0; j < editable_joint_count; j++) {
                 char ptr_string[32];
                 
                 if (menu_item == editable_joints[j]->body1) {
                     snprintf(ptr_string, sizeof(ptr_string), "w/%p", (void *)editable_joints[j]->body2);
-                    DrawText(ptr_string, 1170, 490 + (j * 75), 20, LIGHTGRAY);
+                    DrawText(ptr_string, 1170, 540 + (j * 75), 20, LIGHTGRAY);
                 }
                 
                 if (menu_item == editable_joints[j]->body2) {
                     snprintf(ptr_string, sizeof(ptr_string), "w/%p", (void *)editable_joints[j]->body1);
-                    DrawText(ptr_string, 1170, 490 + (j * 75), 20, LIGHTGRAY);
+                    DrawText(ptr_string, 1170, 540 + (j * 75), 20, LIGHTGRAY);
                 }
                 
-                if (GuiValueBoxFloat((Rectangle){ 1190, 515 + (j * 75), 200, 40 }, "Joint Strength", 
+                if (GuiValueBoxFloat((Rectangle){ 1190, 565 + (j * 75), 200, 40 }, "Joint Strength", 
                     string_joint_forces[j], &editable_joints[j]->stren, edit_joint[j])) {
             
                     tool = -1;
@@ -484,7 +504,7 @@ int main(void)
             
             if (tool == 1) {
                 if (IsMouseButtonPressed(0)) {
-                    struct Ball new_ball = {GetMouseX(), GetMouseY(), 0, 0, 40, 5, 0.8, 0.05, 0, 0, 270, 5 * 980, 0};
+                    struct Ball new_ball = {GetMouseX(), GetMouseY(), 0, 0, 40, 5, 0.8, 0.05, 0, 0, 270, 5 * 980, 0, 0};
                     balls[ball_count] = new_ball;
                     ball_count++;
                 }
