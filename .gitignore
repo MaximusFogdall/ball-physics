@@ -1,0 +1,13 @@
+# Compiled executables and object files
+*.exe
+*.o
+*.obj
+*.out
+
+# Library files (unless intentionally bundling)
+*.a
+*.lib
+*.dll
+
+# Notepad++ backup files
+*.bak
