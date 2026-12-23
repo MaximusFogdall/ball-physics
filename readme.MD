@@ -1,1 +1,0 @@
-A very simple physics engine which simulates circular objects, surfaces and joints. You can switch between ground, balls, and joints by pressing the number keys 1, 2, and 3 respectivley. Furthermore, you can click on a ball to edit its physical properties.
